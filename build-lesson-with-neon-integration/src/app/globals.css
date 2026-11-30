@@ -1,0 +1,232 @@
+@import "tailwindcss";
+
+@theme {
+  --font-cairo: "Cairo", "Tahoma", sans-serif;
+  --font-amiri: "Amiri", "Traditional Arabic", serif;
+
+  --color-mosque-cream: #fffbf4;
+  --color-mosque-sand: #fef3db;
+  --color-mosque-mint: #e6f7f5;
+  --color-mosque-teal: #14959c;
+  --color-mosque-green: #0f766e;
+  --color-mosque-deep: #0b4f3f;
+  --color-mosque-gold: #e9b949;
+  --color-mosque-gold-dark: #b87e1b;
+  --color-mosque-ochre: #b77729;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-cairo);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-mosque-cream);
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(20, 149, 156, 0.08), transparent 36%),
+      radial-gradient(circle at 88% 15%, rgba(233, 185, 73, 0.12), transparent 34%),
+      radial-gradient(circle at 50% 90%, rgba(15, 118, 110, 0.06), transparent 40%);
+    color: #1e293b;
+  }
+}
+
+.font-cairo {
+  font-family: var(--font-cairo);
+}
+
+.font-amiri {
+  font-family: var(--font-amiri);
+}
+
+.hadith-text {
+  font-family: var(--font-amiri);
+  line-height: 2.15;
+}
+
+.pattern-bg {
+  background: linear-gradient(135deg, #0b4f3f 0%, #0f766e 55%, #14959c 100%);
+  position: relative;
+}
+
+.card {
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 2px solid #d1fae5;
+  border-radius: 1.75rem;
+  box-shadow: 0 14px 34px -12px rgba(11, 79, 63, 0.12);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #14959c 0%, #0f766e 55%, #0b4f3f 100%);
+  padding: 0.75rem 1.5rem;
+  font-weight: 900;
+  color: #ffffff;
+  box-shadow: 0 10px 22px -6px rgba(15, 118, 110, 0.35);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 26px -6px rgba(15, 118, 110, 0.45);
+}
+
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-gold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #ffd56a 0%, #e0a326 100%);
+  padding: 0.65rem 1.35rem;
+  font-weight: 900;
+  color: #0b4f3f;
+  box-shadow: 0 8px 18px -6px rgba(184, 126, 27, 0.35);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.btn-gold:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, #e0a326 0%, #b87e1b 100%);
+  color: #ffffff;
+}
+
+.btn-gold:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 1rem;
+  border: 2px solid #a7f3d0;
+  background-color: #ffffff;
+  padding: 0.6rem 1.25rem;
+  font-weight: 800;
+  color: #0b4f3f;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: #0f766e;
+  background-color: #e6f7f5;
+}
+
+.btn-ghost:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #a7f3d0;
+  background-color: #ffffff;
+  padding: 0.3rem 0.85rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #0b4f3f;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: translateY(-10vh) rotate(0deg);
+  }
+  100% {
+    opacity: 0.15;
+    transform: translateY(110vh) rotate(720deg);
+  }
+}
+
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.animate-float {
+  animation: float 4s ease-in-out infinite;
+}
+
+.animate-pop {
+  animation: pop 0.28s ease-out both;
+}
+
+.animate-shake {
+  animation: shake 0.4s ease-in-out;
+}
+
+.animate-confetti {
+  animation: confetti 3.4s linear infinite;
+}
+
+.animate-twinkle {
+  animation: twinkle 2.4s ease-in-out infinite;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+  .card {
+    box-shadow: none !important;
+  }
+}
