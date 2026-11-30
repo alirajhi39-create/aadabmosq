@@ -1,3 +1,5 @@
+import type { LessonSceneId } from "@/components/LessonIllustrations";
+
 export const DEFAULT_SCHOOL_NAME = "مدرسة العروس الابتدائية";
 export const SUBJECT_TITLE = "الدراسات الإسلامية – الفقه والسلوك";
 export const GRADE_TITLE = "الصف الثالث الابتدائي";
@@ -38,7 +40,7 @@ export type LearnBlock =
     }
   | {
       kind: "image";
-      src: string;
+      scene: LessonSceneId;
       alt: string;
       caption?: string;
     }
@@ -48,7 +50,7 @@ export type LearnBlock =
         intro: string;
         dua: string;
         badge: string;
-        imageSrc: string;
+        scene: LessonSceneId;
       }[];
     };
 
@@ -74,7 +76,7 @@ export interface FillCardItem {
   duaLabel: string;
   duaText: string;
   footnote: string;
-  imageSrc: string;
+  scene: LessonSceneId;
   imageAlt: string;
 }
 
@@ -97,7 +99,7 @@ export interface MatchPair {
   id: string;
   dua: string;
   targetLabel: string;
-  imageSrc: string;
+  scene: LessonSceneId;
   footHint: string;
 }
 
@@ -158,7 +160,7 @@ export type StationSlide =
       badge: string;
       story: string;
       questionPrompt: string;
-      imageSrc: string;
+      scene: LessonSceneId;
       tts: string;
       question: McqQuestion;
     }
@@ -230,7 +232,7 @@ export const STATIONS: StationSlide[] = [
     blocks: [
       {
         kind: "image",
-        src: "/images/mosque-exterior.jpg",
+        scene: "mosque-exterior",
         alt: "المسجد بيت الله تعالى",
         caption: "المَسَاجِدُ بُيُوتُ اللَّهِ تَعَالَى فِي الأَرْضِ، نَقْصِدُهَا لِلصَّلَاةِ وَالذِّكْرِ وَقِرَاءَةِ القُرْآنِ.",
       },
@@ -276,7 +278,7 @@ export const STATIONS: StationSlide[] = [
         duaLabel: "وَيَقُولُ:",
         duaText: "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ",
         footnote: "أخرجه مسلم (٧١٣)",
-        imageSrc: "/images/enter-mosque-right.jpg",
+        scene: "enter-mosque-right",
         imageAlt: "شاب يدخل المسجد بقدمه اليمنى",
       },
       {
@@ -286,7 +288,7 @@ export const STATIONS: StationSlide[] = [
         duaLabel: "وَيَقُولُ:",
         duaText: "اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ",
         footnote: "أخرجه مسلم (٧١٣)",
-        imageSrc: "/images/exit-mosque-left.jpg",
+        scene: "exit-mosque-left",
         imageAlt: "شاب يخرج من المسجد بقدمه اليسرى",
       },
     ],
@@ -336,7 +338,7 @@ export const STATIONS: StationSlide[] = [
       "دَخَلَ مُهَنَّدٌ المَسْجِدَ مَعَ وَالِدِهِ قَبْلَ إِقَامَةِ الصَّلَاةِ، فَصَلَّى مَعَ وَالِدِهِ رَكْعَتَيْنِ (تَحِيَّةَ المَسْجِدِ)، ثُمَّ سَأَلَ وَالِدَهُ: مَتَى سَتُقَامُ الصَّلَاةُ يَا وَالِدِي؟ فَقَالَ لَهُ وَالِدُهُ: بَعْدَ عَشْرِ دَقَائِقَ يَا بُنَيَّ.",
     questionPrompt:
       "لَوْ كُنْتَ مَكَانَ مُهَنَّدٍ، مَاذَا سَتَفْعَلُ خِلَالَ هَذِهِ العَشْرِ دَقَائِقَ؟ اِخْتَرِ الإِجَابَةَ المُنَاسِبَةَ مِمَّا يَلِي:",
-    imageSrc: "/images/quiet-quran-mosque.jpg",
+    scene: "quiet-quran-mosque",
     tts: "دخل مهند المسجد مع والده قبل إقامة الصلاة، فصلى مع والده ركعتين تحية المسجد، ثم سأل والده: متى ستقام الصلاة يا والدي؟ فقال له والده: بعد عشر دقائق يا بني. لو كنت مكان مهند، ماذا ستفعل خلال هذه العشر دقائق؟",
     question: {
       prompt: "اِخْتَرِ التَّصَرُّفَ الصَّحِيحَ دَاخِلَ المَسْجِدِ:",
@@ -459,13 +461,13 @@ export const STATIONS: StationSlide[] = [
             intro:
               "حِينَمَا أَخْرُجُ مِنْ مَنْزِلِي لِلصَّلَاةِ فِي المَسْجِدِ أَوِ الذَّهَابِ إِلَى المَدْرَسَةِ فَأَنَا أَقُولُ دُعَاءَ الخُرُوجِ وَهُوَ:",
             dua: "بِسْمِ اللَّهِ، تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ.",
-            imageSrc: "/images/exit-mosque-left.jpg",
+            scene: "exit-home",
           },
           {
             badge: "٢ • عِنْدَ العَوْدَةِ إِلَى المَنْزِلِ",
             intro: "حِينَمَا أَعُودُ إِلَى مَنْزِلِي فَأَنَا أَقُولُ دُعَاءَ الدُّخُولِ وَهُوَ:",
             dua: "اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ المَوْلِجِ وَخَيْرَ المَخْرَجِ، بِسْمِ اللَّهِ وَلَجْنَا، وَبِسْمِ اللَّهِ خَرَجْنَا، وَعَلَى اللَّهِ رَبِّنَا تَوَكَّلْنَا.",
-            imageSrc: "/images/enter-mosque-right.jpg",
+            scene: "enter-home",
           },
         ],
       },
@@ -498,14 +500,14 @@ export const STATIONS: StationSlide[] = [
         id: "exit",
         dua: "اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ",
         targetLabel: "صُورَةُ الخُرُوجِ مِنَ المَسْجِدِ",
-        imageSrc: "/images/exit-mosque-left.jpg",
+        scene: "exit-mosque-left",
         footHint: "عِنْدَ الخُرُوجِ مِنَ المَسْجِدِ (بِالقَدَمِ اليُسْرَى)",
       },
       {
         id: "enter",
         dua: "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ",
         targetLabel: "صُورَةُ الدُّخُولِ إِلَى المَسْجِدِ",
-        imageSrc: "/images/enter-mosque-right.jpg",
+        scene: "enter-mosque-right",
         footHint: "عِنْدَ دُخُولِ المَسْجِدِ (بِالقَدَمِ اليُمْنَى)",
       },
     ],

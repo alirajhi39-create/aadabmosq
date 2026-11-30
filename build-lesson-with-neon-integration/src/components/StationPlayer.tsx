@@ -1,5 +1,6 @@
 "use client";
 
+import { LessonIllustration } from "@/components/LessonIllustrations";
 import {
   calcPointsForTries,
   randomPraise,
@@ -268,10 +269,10 @@ function renderBlock(block: LearnBlock, idx: number) {
         key={idx}
         className="overflow-hidden rounded-3xl border-2 border-emerald-100 bg-white shadow-sm"
       >
-        <img
-          src={block.src}
+        <LessonIllustration
+          scene={block.scene}
           alt={block.alt}
-          className="h-56 w-full object-cover sm:h-64"
+          className="mx-auto block h-auto max-h-80 w-full bg-[#e0f2fe]"
         />
         {block.caption && (
           <figcaption className="bg-mosque-mint/60 px-4 py-2.5 text-center text-sm font-extrabold text-mosque-deep">
@@ -373,10 +374,10 @@ function renderBlock(block: LearnBlock, idx: number) {
                   </p>
                 </div>
               </div>
-              <img
-                src={item.imageSrc}
+              <LessonIllustration
+                scene={item.scene}
                 alt={item.badge}
-                className="mt-4 h-44 w-full rounded-xl object-cover border border-amber-100"
+                className="mt-4 block h-auto w-full rounded-xl border border-amber-100"
               />
             </div>
           ))}
@@ -600,10 +601,10 @@ function TextbookFillView({
                 </span>
               </div>
 
-              <img
-                src={card.imageSrc}
+              <LessonIllustration
+                scene={card.scene}
                 alt={card.imageAlt}
-                className="mt-3 h-52 w-full rounded-2xl object-cover border border-emerald-100"
+                className="mt-3 block h-auto w-full rounded-2xl border border-emerald-100"
               />
 
               <p className="mt-4 text-base font-black text-rose-700 sm:text-lg">
@@ -819,10 +820,10 @@ function StoryMcqView({
         </div>
 
         <div className="lg:col-span-2">
-          <img
-            src={station.imageSrc}
+          <LessonIllustration
+            scene={station.scene}
             alt={station.title}
-            className="h-60 w-full rounded-3xl border-2 border-emerald-100 object-cover shadow-md"
+            className="block h-auto w-full overflow-hidden rounded-3xl border-2 border-emerald-100 shadow-md"
           />
         </div>
       </div>
@@ -1115,10 +1116,10 @@ function MatchDuaView({
                   : "border-emerald-200 hover:-translate-y-1 hover:border-mosque-teal hover:shadow-lg"
               }`}
             >
-              <img
-                src={card.imageSrc}
+              <LessonIllustration
+                scene={card.scene}
                 alt={card.targetLabel}
-                className="h-56 w-full rounded-2xl object-cover"
+                className="block h-auto w-full rounded-2xl"
               />
               <p className="mt-3 text-base font-black text-mosque-deep">
                 {card.footHint}
