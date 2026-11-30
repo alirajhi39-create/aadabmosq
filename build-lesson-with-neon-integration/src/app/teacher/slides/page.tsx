@@ -1,7 +1,6 @@
 "use client";
 
 import { StationPlayer } from "@/components/StationPlayer";
-import { TeacherSoundStudio } from "@/components/TeacherSoundStudio";
 import {
   LESSON_NUMBER,
   LESSON_TITLE,
@@ -14,9 +13,8 @@ import {
   type AppSettings,
 } from "@/lib/settings";
 import { stopAllAudio, type CustomSoundMeta } from "@/lib/sound-client";
-import { getStoredTeacherToken } from "@/lib/teacher-token";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function TeacherSlidesPresenterPage() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -26,20 +24,8 @@ export default function TeacherSlidesPresenterPage() {
   const [index, setIndex] = useState(0);
   const [muted, setMuted] = useState(false);
   const [onlyEnabled, setOnlyEnabled] = useState(false);
-  const [hasTeacherAuth, setHasTeacherAuth] = useState(false);
-  const [showAudioEditor, setShowAudioEditor] = useState(false);
-
-  const loadSounds = useCallback(async () => {
-    try {
-      const res = await fetch("/api/sounds", { cache: "no-store" });
-      const d = await res.json();
-      if (d?.sounds) setCustomSounds(d.sounds);
-    } catch {}
-  }, []);
 
   useEffect(() => {
-    setHasTeacherAuth(Boolean(getStoredTeacherToken()));
-
     fetch("/api/settings", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -47,8 +33,13 @@ export default function TeacherSlidesPresenterPage() {
       })
       .catch(() => {});
 
-    void loadSounds();
-  }, [loadSounds]);
+    fetch("/api/sounds", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.sounds) setCustomSounds(d.sounds);
+      })
+      .catch(() => {});
+  }, []);
 
   const slides = onlyEnabled
     ? STATIONS.filter((s) => settings.enabledSlideKeys.includes(s.key))
@@ -59,8 +50,6 @@ export default function TeacherSlidesPresenterPage() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "ArrowLeft") {
         stopAllAudio();
         setIndex((i) => Math.min(slides.length - 1, i + 1));
@@ -88,19 +77,6 @@ export default function TeacherSlidesPresenterPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {hasTeacherAuth && (
-              <button
-                type="button"
-                onClick={() => setShowAudioEditor((v) => !v)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-black transition cursor-pointer ${
-                  showAudioEditor
-                    ? "bg-white text-mosque-deep shadow"
-                    : "bg-emerald-400 text-mosque-deep hover:bg-emerald-300"
-                }`}
-              >
-                🎙️ {showAudioEditor ? "إغلاق محرر الصوت" : "تعديل صوت الشريحة"}
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -188,16 +164,6 @@ export default function TeacherSlidesPresenterPage() {
             </button>
           </div>
         </div>
-
-        {hasTeacherAuth && showAudioEditor && (
-          <TeacherSoundStudio
-            settings={settings}
-            onSettingsUpdated={setSettings}
-            sounds={customSounds}
-            onSoundsReload={loadSounds}
-            focusStationKey={current.key}
-          />
-        )}
 
         <StationPlayer
           station={current}

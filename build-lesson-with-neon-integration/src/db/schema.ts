@@ -83,6 +83,8 @@ export const competitions = pgTable("competitions", {
   status: text("status").notNull().default("lobby"),
   questionIndex: integer("question_index").notNull().default(0),
   questionStartedAt: timestamp("question_started_at", { withTimezone: true }),
+  questionDurationSec: integer("question_duration_sec").notNull().default(20),
+  optionOrder: jsonb("option_order").$type<number[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
