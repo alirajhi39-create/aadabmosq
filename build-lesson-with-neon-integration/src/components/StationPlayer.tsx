@@ -272,7 +272,7 @@ function renderBlock(block: LearnBlock, idx: number) {
         <LessonIllustration
           scene={block.scene}
           alt={block.alt}
-          className="mx-auto block h-auto max-h-80 w-full bg-[#e0f2fe]"
+          className="h-64 sm:h-80 w-full"
         />
         {block.caption && (
           <figcaption className="bg-mosque-mint/60 px-4 py-2.5 text-center text-sm font-extrabold text-mosque-deep">
@@ -377,7 +377,7 @@ function renderBlock(block: LearnBlock, idx: number) {
               <LessonIllustration
                 scene={item.scene}
                 alt={item.badge}
-                className="mt-4 block h-auto w-full rounded-xl border border-amber-100"
+                className="mt-4 w-full rounded-xl border border-amber-100"
               />
             </div>
           ))}
@@ -604,7 +604,7 @@ function TextbookFillView({
               <LessonIllustration
                 scene={card.scene}
                 alt={card.imageAlt}
-                className="mt-3 block h-auto w-full rounded-2xl border border-emerald-100"
+                className="mt-3 w-full rounded-2xl border border-emerald-100"
               />
 
               <p className="mt-4 text-base font-black text-rose-700 sm:text-lg">
@@ -823,7 +823,7 @@ function StoryMcqView({
           <LessonIllustration
             scene={station.scene}
             alt={station.title}
-            className="block h-auto w-full overflow-hidden rounded-3xl border-2 border-emerald-100 shadow-md"
+            className="h-60 sm:h-64 w-full rounded-3xl border-2 border-emerald-100 shadow-md"
           />
         </div>
       </div>
@@ -1119,7 +1119,7 @@ function MatchDuaView({
               <LessonIllustration
                 scene={card.scene}
                 alt={card.targetLabel}
-                className="block h-auto w-full rounded-2xl"
+                className="w-full rounded-2xl border border-emerald-100"
               />
               <p className="mt-3 text-base font-black text-mosque-deep">
                 {card.footHint}
