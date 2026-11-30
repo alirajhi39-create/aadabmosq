@@ -1,5 +1,6 @@
 "use client";
 
+import { LessonIllustration } from "@/components/LessonIllustrations";
 import {
   calcPointsForTries,
   randomPraise,
@@ -10,8 +11,10 @@ import {
 } from "@/lib/lesson-data";
 import type { AppSettings } from "@/lib/settings";
 import {
+  getSlideSoundSlotKey,
   playCustomOrSynthEffect,
   speakNarration,
+  stopAllAudio,
   type CustomSoundMeta,
 } from "@/lib/sound-client";
 import { useEffect, useMemo, useState } from "react";
@@ -47,13 +50,40 @@ export function StationPlayer({
     text: string;
   } | null>(null);
   const [shakeTick, setShakeTick] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
-  // Reset per slide
+  const customSlideText = settings.sound.customTexts?.[station.key]?.trim();
+  const ttsText =
+    customSlideText && customSlideText.length > 0
+      ? customSlideText
+      : "tts" in station && station.tts
+        ? station.tts
+        : station.title;
+  const hasCustomAudio = Boolean(customSounds[getSlideSoundSlotKey(station.key)]);
+
+  // Reset per slide and optionally auto-play narration
   useEffect(() => {
     setTries(0);
     setDone(false);
     setEarnedPoints(station.maxPoints);
     setFeedback(null);
+    stopAllAudio();
+    setIsSpeaking(false);
+
+    if (settings.sound.autoPlay && !muted && (hasCustomAudio || settings.sound.tts)) {
+      setIsSpeaking(true);
+      speakNarration(station.key, ttsText, customSounds, {
+        volume: settings.sound.volume,
+        rate: settings.sound.rate,
+        muted,
+        ttsEnabled: settings.sound.tts || hasCustomAudio,
+        onEnded: () => setIsSpeaking(false),
+      });
+    }
+    return () => {
+      stopAllAudio();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [station.key, station.maxPoints]);
 
   function playEffect(kind: "correct" | "wrong") {
@@ -62,11 +92,18 @@ export function StationPlayer({
   }
 
   function handleSpeak(text: string) {
+    if (isSpeaking) {
+      stopAllAudio();
+      setIsSpeaking(false);
+      return;
+    }
+    setIsSpeaking(true);
     speakNarration(station.key, text, customSounds, {
       volume: settings.sound.volume,
       rate: settings.sound.rate,
       muted,
       ttsEnabled: true,
+      onEnded: () => setIsSpeaking(false),
     });
   }
 
@@ -92,9 +129,6 @@ export function StationPlayer({
       text: customExplain ? `${randomPraise()} — ${customExplain}` : randomPraise(),
     });
   }
-
-  const ttsText =
-    "tts" in station && station.tts ? station.tts : station.title;
 
   return (
     <section
@@ -123,9 +157,17 @@ export function StationPlayer({
         <button
           type="button"
           onClick={() => handleSpeak(ttsText)}
-          className="btn-ghost px-3.5 py-1.5 text-xs sm:text-sm"
+          className={`px-3.5 py-1.5 text-xs sm:text-sm transition ${
+            isSpeaking
+              ? "rounded-2xl border-2 border-mosque-teal bg-mosque-teal font-black text-white shadow cursor-pointer"
+              : "btn-ghost"
+          }`}
         >
-          🔊 استمع للشريحة
+          {isSpeaking
+            ? "⏹ إيقاف الصوت"
+            : hasCustomAudio
+              ? "🎙️ استمع بصوت المعلم"
+              : "🔊 استمع للشريحة"}
         </button>
       </div>
 
@@ -268,10 +310,10 @@ function renderBlock(block: LearnBlock, idx: number) {
         key={idx}
         className="overflow-hidden rounded-3xl border-2 border-emerald-100 bg-white shadow-sm"
       >
-        <img
-          src={`/images/${block.scene}.jpg`}
+        <LessonIllustration
+          scene={block.scene}
           alt={block.alt}
-          className="mx-auto block h-64 w-full object-cover sm:h-80"
+          className="h-64 sm:h-80 w-full"
         />
         {block.caption && (
           <figcaption className="bg-mosque-mint/60 px-4 py-2.5 text-center text-sm font-extrabold text-mosque-deep">
@@ -373,10 +415,10 @@ function renderBlock(block: LearnBlock, idx: number) {
                   </p>
                 </div>
               </div>
-              <img
-                src={`/images/${item.scene}.jpg`}
+              <LessonIllustration
+                scene={item.scene}
                 alt={item.badge}
-                className="mt-4 block h-52 w-full rounded-xl border border-amber-100 object-cover"
+                className="mt-4 w-full rounded-xl border border-amber-100"
               />
             </div>
           ))}
@@ -600,10 +642,10 @@ function TextbookFillView({
                 </span>
               </div>
 
-              <img
-                src={`/images/${card.scene}.jpg`}
+              <LessonIllustration
+                scene={card.scene}
                 alt={card.imageAlt}
-                className="mt-3 block h-56 w-full rounded-2xl border border-emerald-100 object-cover"
+                className="mt-3 w-full rounded-2xl border border-emerald-100"
               />
 
               <p className="mt-4 text-base font-black text-rose-700 sm:text-lg">
@@ -819,10 +861,10 @@ function StoryMcqView({
         </div>
 
         <div className="lg:col-span-2">
-          <img
-            src={`/images/${station.scene}.jpg`}
+          <LessonIllustration
+            scene={station.scene}
             alt={station.title}
-            className="block h-64 w-full overflow-hidden rounded-3xl border-2 border-emerald-100 object-cover shadow-md"
+            className="h-60 sm:h-64 w-full rounded-3xl border-2 border-emerald-100 shadow-md"
           />
         </div>
       </div>
@@ -1115,10 +1157,10 @@ function MatchDuaView({
                   : "border-emerald-200 hover:-translate-y-1 hover:border-mosque-teal hover:shadow-lg"
               }`}
             >
-              <img
-                src={`/images/${card.scene}.jpg`}
+              <LessonIllustration
+                scene={card.scene}
                 alt={card.targetLabel}
-                className="block h-60 w-full rounded-2xl object-cover"
+                className="w-full rounded-2xl border border-emerald-100"
               />
               <p className="mt-3 text-base font-black text-mosque-deep">
                 {card.footHint}

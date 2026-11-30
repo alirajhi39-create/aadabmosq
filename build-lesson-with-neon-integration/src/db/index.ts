@@ -171,13 +171,8 @@ export async function ensureSchema(): Promise<void> {
           status TEXT NOT NULL DEFAULT 'lobby',
           question_index INTEGER NOT NULL DEFAULT 0,
           question_started_at TIMESTAMPTZ,
-          question_duration_sec INTEGER NOT NULL DEFAULT 20,
-          option_order JSONB NOT NULL DEFAULT '[]'::jsonb,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
-
-        ALTER TABLE competitions ADD COLUMN IF NOT EXISTS question_duration_sec INTEGER NOT NULL DEFAULT 20;
-        ALTER TABLE competitions ADD COLUMN IF NOT EXISTS option_order JSONB NOT NULL DEFAULT '[]'::jsonb;
 
         CREATE TABLE IF NOT EXISTS competition_players (
           id SERIAL PRIMARY KEY,

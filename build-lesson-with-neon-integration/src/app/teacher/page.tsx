@@ -20,7 +20,8 @@ import {
   normalizeSettings,
   type AppSettings,
 } from "@/lib/settings";
-import { SOUND_SLOTS, type CustomSoundMeta } from "@/lib/sound-client";
+import { TeacherSoundStudio } from "@/components/TeacherSoundStudio";
+import { type CustomSoundMeta } from "@/lib/sound-client";
 import {
   clearTeacherToken,
   getStoredTeacherToken,
@@ -30,7 +31,7 @@ import {
 } from "@/lib/teacher-token";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 
 interface AttemptResultItem {
   stationIndex: number;
@@ -85,12 +86,6 @@ interface OverviewPayload {
     avgPercent: number;
   }>;
   students: StudentOverviewRow[];
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} ب`;
-  if (bytes < 1048576) return `${Math.round(bytes / 1024)} ك.ب`;
-  return `${(bytes / 1048576).toFixed(1)} م.ب`;
 }
 
 function TeacherLoginScreen({
@@ -197,22 +192,27 @@ function TeacherLoginScreen({
 }
 
 function SettingsAndSlidesManager({
+  settings: parentSettings,
   onSettingsSaved,
 }: {
+  settings: AppSettings;
   onSettingsSaved?: (s: AppSettings) => void;
 }) {
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(parentSettings);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.settings) setSettings(normalizeSettings(d.settings));
-      })
-      .catch(() => {});
-  }, []);
+    setSettings((prev) => ({
+      ...parentSettings,
+      schoolName: prev.schoolName === DEFAULT_SETTINGS.schoolName ? parentSettings.schoolName : prev.schoolName,
+      teacherName: prev.teacherName === DEFAULT_SETTINGS.teacherName ? parentSettings.teacherName : prev.teacherName,
+      sound: {
+        ...prev.sound,
+        customTexts: parentSettings.sound.customTexts,
+      },
+    }));
+  }, [parentSettings]);
 
   function toggleSlideKey(key: string) {
     const exists = settings.enabledSlideKeys.includes(key);
@@ -384,6 +384,21 @@ function SettingsAndSlidesManager({
             <span>🗣️ القراءة الصوتية الآلية</span>
           </label>
 
+          <label className="flex items-center gap-2.5 rounded-2xl border border-emerald-100 bg-white p-3.5 font-black text-mosque-deep cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.sound.autoPlay}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  sound: { ...settings.sound, autoPlay: e.target.checked },
+                })
+              }
+              className="h-5 w-5 accent-teal-600"
+            />
+            <span>🎧 تشغيل الصوت تلقائياً عند فتح الشريحة</span>
+          </label>
+
           <div className="rounded-2xl border border-emerald-100 bg-white p-3.5">
             <label className="block text-xs font-black text-slate-600">
               🔊 مستوى الصوت ({Math.round(settings.sound.volume * 100)}%)
@@ -441,271 +456,6 @@ function SettingsAndSlidesManager({
   );
 }
 
-function SoundLibraryManager() {
-  const [sounds, setSounds] = useState<Record<string, CustomSoundMeta>>({});
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [recKey, setRecKey] = useState<string | null>(null);
-  const [recSeconds, setRecSeconds] = useState(0);
-  const [msg, setMsg] = useState("");
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<number | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const loadSounds = useCallback(async () => {
-    try {
-      const res = await fetch("/api/sounds", { cache: "no-store" });
-      const data = await res.json();
-      if (data?.sounds) setSounds(data.sounds);
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    void loadSounds();
-  }, [loadSounds]);
-
-  async function uploadSound(slotKey: string, blob: Blob, filename: string) {
-    setBusyKey(slotKey);
-    setMsg("");
-    try {
-      const form = new FormData();
-      form.append("key", slotKey);
-      form.append("file", blob, filename);
-      const res = await teacherFetch("/api/sounds", {
-        method: "POST",
-        body: form,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error ?? "تعذر حفظ الملف الصوتي");
-      }
-      setMsg("✅ تم حفظ الملف الصوتي في قاعدة البيانات بنجاح.");
-      await loadSounds();
-    } catch (err) {
-      setMsg(`⚠️ ${err instanceof Error ? err.message : "تعذر الرفع"}`);
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function deleteSound(slotKey: string) {
-    setBusyKey(slotKey);
-    try {
-      await teacherFetch(`/api/sounds/${encodeURIComponent(slotKey)}`, {
-        method: "DELETE",
-      });
-      setMsg("🗑️ تم حذف الصوت المخصص واستعادة الصوت الافتراضي.");
-      await loadSounds();
-    } catch {
-      setMsg("⚠️ تعذر الحذف");
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function startRecording(slotKey: string, label: string) {
-    try {
-      if (
-        !navigator.mediaDevices?.getUserMedia ||
-        typeof MediaRecorder === "undefined"
-      ) {
-        setMsg("⚠️ التسجيل الصوتي غير مدعوم في هذا المتصفح — استخدم زر رفع ملف.");
-        return;
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const mime = [
-        "audio/webm;codecs=opus",
-        "audio/webm",
-        "audio/mp4",
-        "audio/ogg",
-      ].find((t) => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(
-        stream,
-        mime ? { mimeType: mime } : undefined
-      );
-      chunksRef.current = [];
-      rec.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-      rec.onstop = () => {
-        const finalMime = rec.mimeType || mime || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type: finalMime });
-        stream.getTracks().forEach((tr) => tr.stop());
-        streamRef.current = null;
-        setRecKey(null);
-        if (timerRef.current) window.clearInterval(timerRef.current);
-        if (blob.size > 0) {
-          void uploadSound(slotKey, blob, `record-${slotKey}.webm`);
-        }
-      };
-      recorderRef.current = rec;
-      rec.start();
-      setRecKey(slotKey);
-      setRecSeconds(0);
-      setMsg(`🎙️ جارٍ التسجيل لـ «${label}»... اضغط إيقاف وحفظ عند الانتهاء.`);
-      timerRef.current = window.setInterval(
-        () => setRecSeconds((s) => s + 1),
-        1000
-      );
-    } catch {
-      setMsg("⚠️ لم يُسمح بالوصول إلى الميكروفون.");
-    }
-  }
-
-  const narrationSlots = SOUND_SLOTS.filter((s) => s.group === "narration");
-  const effectSlots = SOUND_SLOTS.filter((s) => s.group === "effects");
-  const customNarrations = narrationSlots.filter((s) => sounds[s.key]).length;
-  const customEffects = effectSlots.filter((s) => sounds[s.key]).length;
-
-  function renderSlotCard(slot: (typeof SOUND_SLOTS)[number]) {
-    const custom = sounds[slot.key];
-    const isBusy = busyKey === slot.key;
-    const isRec = recKey === slot.key;
-
-    return (
-      <div
-        key={slot.key}
-        className={`rounded-2xl border p-3.5 ${
-          custom
-            ? "border-emerald-300 bg-emerald-50/50"
-            : "border-emerald-100 bg-white"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="font-black text-slate-800">{slot.label}</p>
-            <p className="text-xs font-bold text-slate-500">{slot.hint}</p>
-          </div>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-black ${
-              custom
-                ? "bg-emerald-200 text-emerald-900"
-                : "bg-slate-100 text-slate-500"
-            }`}
-          >
-            {custom ? "مخصص ✅" : "افتراضي"}
-          </span>
-        </div>
-
-        {custom && (
-          <p className="mt-1 text-xs font-bold text-emerald-800">
-            📁 {custom.filename} • {formatBytes(custom.size)}
-          </p>
-        )}
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          {custom && (
-            <button
-              type="button"
-              onClick={() => {
-                audioRef.current?.pause();
-                const a = new Audio(
-                  `/api/sounds/${encodeURIComponent(slot.key)}?t=${encodeURIComponent(custom.updatedAt)}`
-                );
-                audioRef.current = a;
-                a.play().catch(() => {});
-              }}
-              className="btn-ghost px-3 py-1 text-xs"
-            >
-              ▶️ تشغيل
-            </button>
-          )}
-
-          <label className="btn-ghost cursor-pointer px-3 py-1 text-xs">
-            📤 {custom ? "استبدال" : "رفع ملف"}
-            <input
-              type="file"
-              accept="audio/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void uploadSound(slot.key, f, f.name);
-                e.target.value = "";
-              }}
-            />
-          </label>
-
-          {isRec ? (
-            <button
-              type="button"
-              onClick={() => recorderRef.current?.stop()}
-              className="animate-pulse rounded-xl bg-rose-500 px-3 py-1 text-xs font-black text-white cursor-pointer"
-            >
-              ⏹ إيقاف وحفظ ({recSeconds} ث)
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={isBusy || Boolean(recKey)}
-              onClick={() => void startRecording(slot.key, slot.label)}
-              className="btn-ghost px-3 py-1 text-xs"
-            >
-              🎙️ تسجيل
-            </button>
-          )}
-
-          {custom && (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void deleteSound(slot.key)}
-              className="rounded-xl border border-rose-200 bg-white px-3 py-1 text-xs font-black text-rose-600 hover:bg-rose-50 cursor-pointer"
-            >
-              🗑️ حذف
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <details className="card overflow-hidden">
-      <summary className="cursor-pointer select-none px-5 py-4 text-xl font-black text-mosque-deep hover:bg-mosque-mint/40">
-        🎵 مكتبة الأصوات المخصصة — التحكم الكامل في قراءة جميع الشرائح العشر
-        <span className="mr-2 text-sm font-bold text-slate-500">
-          ({Object.keys(sounds).length} من {SOUND_SLOTS.length} مخصصة)
-        </span>
-      </summary>
-
-      <div className="space-y-5 border-t border-emerald-100 p-5">
-        <p className="rounded-2xl bg-mosque-sand px-4 py-2.5 text-xs font-bold text-mosque-deep sm:text-sm">
-          💡 يمكنك رفع ملف صوتي جاهز (MP3/WAV/M4A) أو الضغط على «🎙️ تسجيل»
-          لتسجيل صوتك مباشرة لكل شريحة؛ تُحفظ الأصوات المخصصة داخل قاعدة بيانات
-          Neon / PostgreSQL لتعمل على Vercel بدون الحاجة لتخزين خارجي.
-        </p>
-        {msg && <p className="text-sm font-black text-mosque-green">{msg}</p>}
-
-        <div>
-          <h3 className="text-lg font-black text-mosque-deep">
-            🗣️ قراءة وتسميع الشرائح العشر (زر «استمع» عند الطالب والسبورة)
-            <span className="mr-2 text-xs font-bold text-slate-500">
-              ({customNarrations} من {narrationSlots.length} مخصصة)
-            </span>
-          </h3>
-          <div className="mt-3 grid gap-3 lg:grid-cols-2">
-            {narrationSlots.map(renderSlotCard)}
-          </div>
-        </div>
-
-        <div className="border-t border-emerald-100 pt-4">
-          <h3 className="text-lg font-black text-mosque-deep">
-            🔔 المؤثرات الصوتية للتقييم والتحفيز
-            <span className="mr-2 text-xs font-bold text-slate-500">
-              ({customEffects} من {effectSlots.length} مخصصة)
-            </span>
-          </h3>
-          <div className="mt-3 grid gap-3 lg:grid-cols-3">
-            {effectSlots.map(renderSlotCard)}
-          </div>
-        </div>
-      </div>
-    </details>
-  );
-}
-
 function TeacherDashboardInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -714,9 +464,18 @@ function TeacherDashboardInner() {
   const [state, setState] = useState<"init" | "login" | "loading" | "ready" | "error">("init");
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [sounds, setSounds] = useState<Record<string, CustomSoundMeta>>({});
   const [errMsg, setErrMsg] = useState("");
   const [creatingComp, setCreatingComp] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
+
+  const loadSounds = useCallback(async () => {
+    try {
+      const res = await fetch("/api/sounds", { cache: "no-store" });
+      const json = await res.json();
+      if (json?.sounds) setSounds(json.sounds);
+    } catch {}
+  }, []);
 
   // Student inline edit modal state
   const [editingStudent, setEditingStudent] = useState<{
@@ -765,7 +524,8 @@ function TeacherDashboardInner() {
 
   useEffect(() => {
     void loadOverview();
-  }, [loadOverview]);
+    void loadSounds();
+  }, [loadOverview, loadSounds]);
 
   async function handleLogout() {
     try {
@@ -1123,10 +883,15 @@ function TeacherDashboardInner() {
         </section>
 
         {/* Settings & Slide Count Manager */}
-        <SettingsAndSlidesManager onSettingsSaved={setSettings} />
+        <SettingsAndSlidesManager settings={settings} onSettingsSaved={setSettings} />
 
-        {/* Sound Library */}
-        <SoundLibraryManager />
+        {/* Sound Library & Per-Slide Audio Studio */}
+        <TeacherSoundStudio
+          settings={settings}
+          onSettingsUpdated={setSettings}
+          sounds={sounds}
+          onSoundsReload={loadSounds}
+        />
 
         {/* Teaching Strategies */}
         <details className="card overflow-hidden">

@@ -2,15 +2,13 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 interface PlayerCompetitionState {
   code: string;
   status: "lobby" | "question" | "reveal" | "finished";
   questionIndex: number;
   totalQuestions: number;
-  questionStartedAt: string | null;
-  questionDurationSec: number;
   question: {
     id: number;
     prompt: string;
@@ -35,7 +33,6 @@ export default function PlayCompetitionRoomPage() {
   );
   const [nameInput, setNameInput] = useState("");
   const [answeredQ, setAnsweredQ] = useState<Record<number, number>>({});
-  const [lastPoints, setLastPoints] = useState<number | null>(null);
   const [joining, setJoining] = useState(false);
 
   const poll = useCallback(async () => {
@@ -57,7 +54,7 @@ export default function PlayCompetitionRoomPage() {
 
   useEffect(() => {
     void poll();
-    const id = window.setInterval(() => void poll(), 1500);
+    const id = window.setInterval(() => void poll(), 2000);
     return () => window.clearInterval(id);
   }, [poll]);
 
@@ -85,7 +82,7 @@ export default function PlayCompetitionRoomPage() {
     if (!player || !comp || answeredQ[comp.questionIndex] !== undefined) return;
     setAnsweredQ((prev) => ({ ...prev, [comp.questionIndex]: optIdx }));
     try {
-      const res = await fetch(`/api/competitions/${code}`, {
+      await fetch(`/api/competitions/${code}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -94,29 +91,9 @@ export default function PlayCompetitionRoomPage() {
           option: optIdx,
         }),
       });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && typeof json.points === "number") {
-        setLastPoints(json.points);
-      }
       await poll();
     } catch {}
   }
-
-  const timerSec = useMemo(() => {
-    if (!comp || comp.status !== "question" || !comp.questionStartedAt)
-      return comp?.questionDurationSec ?? 20;
-    const elapsed =
-      (Date.now() - new Date(comp.questionStartedAt).getTime()) / 1000;
-    return Math.max(0, Math.ceil(comp.questionDurationSec - elapsed));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [comp]);
-
-  const myRank = useMemo(() => {
-    if (!comp || !player) return null;
-    const sorted = [...comp.players].sort((a, b) => b.score - a.score);
-    const idx = sorted.findIndex((p) => p.id === player.id);
-    return idx >= 0 ? idx + 1 : null;
-  }, [comp, player]);
 
   if (notFound) {
     return (
@@ -184,18 +161,13 @@ export default function PlayCompetitionRoomPage() {
     const me = comp.players.find((p) => p.id === player.id);
     return (
       <main className="grid min-h-screen place-items-center px-4">
-        <section className="card max-w-md animate-pop p-8 text-center space-y-4">
+        <section className="card max-w-md p-8 text-center space-y-4">
           <div className="text-6xl">🏆</div>
           <h2 className="text-2xl font-black text-mosque-deep">
             انتهت المسابقة يا {player.name}!
           </h2>
-          {myRank && myRank <= 3 && (
-            <p className="text-4xl">
-              {myRank === 1 ? "🥇" : myRank === 2 ? "🥈" : "🥉"}
-            </p>
-          )}
-          <p className="text-lg font-black text-slate-700">
-            ترتيبك: {myRank ?? "—"} • رصيدك: {me?.score ?? 0} نقطة
+          <p className="text-xl font-black text-mosque-teal">
+            رصيدك: {me?.score ?? 0} نقطة
           </p>
           <Link href="/" className="btn-primary">
             🏠 العودة لصفحة الدرس
@@ -209,24 +181,11 @@ export default function PlayCompetitionRoomPage() {
 
   return (
     <main className="mx-auto max-w-xl px-4 py-8 space-y-5">
-      <div className="card flex flex-wrap items-center justify-between gap-2 p-5">
+      <div className="card p-5 flex items-center justify-between">
         <span className="font-black text-mosque-deep">🧑 {player.name}</span>
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-mosque-mint px-3 py-1 text-xs font-black text-mosque-deep">
-            السؤال {comp.questionIndex + 1} / {comp.totalQuestions}
-          </span>
-          {comp.status === "question" && (
-            <span
-              className={`rounded-full px-3 py-1 text-sm font-black ${
-                timerSec <= 5
-                  ? "animate-pulse bg-rose-100 text-rose-700"
-                  : "bg-amber-100 text-amber-900"
-              }`}
-            >
-              ⏱️ {timerSec} ث
-            </span>
-          )}
-        </div>
+        <span className="rounded-full bg-mosque-mint px-3 py-1 text-xs font-black text-mosque-deep">
+          السؤال {comp.questionIndex + 1} / {comp.totalQuestions}
+        </span>
       </div>
 
       <section className="card p-6 space-y-4">
@@ -245,7 +204,7 @@ export default function PlayCompetitionRoomPage() {
                 type="button"
                 disabled={chosen !== undefined || comp.status !== "question"}
                 onClick={() => void submitChoice(idx)}
-                className={`w-full rounded-2xl border-2 p-4 text-right text-base font-black transition cursor-pointer ${
+                className={`w-full rounded-2xl border-2 p-4 text-right text-base font-black transition ${
                   isCorrect
                     ? "border-emerald-500 bg-emerald-100 text-emerald-950"
                     : isPicked
@@ -260,19 +219,8 @@ export default function PlayCompetitionRoomPage() {
         </div>
 
         {chosen !== undefined && comp.status === "question" && (
-          <p className="rounded-xl bg-mosque-mint px-4 py-2 text-center text-sm font-black text-mosque-deep">
-            ✅ تم إرسال إجابتك! كلما كانت إجابتك أسرع كسبت نقاطاً أكثر (حتى 1000
-            نقطة).
-          </p>
-        )}
-
-        {comp.status === "reveal" && (
-          <p className="rounded-xl bg-emerald-50 px-4 py-2 text-center text-sm font-black text-emerald-900">
-            {lastPoints !== null
-              ? lastPoints > 0
-                ? `🌟 أحسنت! كسبتَ ${lastPoints} نقطة في هذا السؤال.`
-                : "⏱️ انتهى الوقت أو الإجابة غير صحيحة (٠ نقطة)."
-              : "⏳ الانتقال تلقائياً للسؤال التالي..."}
+          <p className="text-center text-sm font-black text-mosque-teal">
+            ✅ تم إرسال إجابتك! انتظر إعلان النتيجة على السبورة...
           </p>
         )}
       </section>
