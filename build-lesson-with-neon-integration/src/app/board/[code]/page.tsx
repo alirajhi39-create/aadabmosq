@@ -2,7 +2,14 @@
 
 import { TopThreePodium } from "@/components/TopThreePodium";
 import { LESSON_SHORT_TITLE } from "@/lib/lesson-data";
-import { playCustomOrSynthEffect } from "@/lib/sound-client";
+import { DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
+import {
+  playCountdownMusicNote,
+  playCustomOrSynthEffect,
+  playQuestionResultSound,
+  unlockAudioContext,
+  type CustomSoundMeta,
+} from "@/lib/sound-client";
 import { teacherFetch } from "@/lib/teacher-token";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -32,6 +39,13 @@ interface LiveCompetition {
     correctCount: number;
     avgResponseMs: number | null;
     answeredCurrent: boolean;
+    currentAnswer: {
+      option: number;
+      correct: boolean;
+      points: number;
+      responseMs?: number;
+      timedOut?: boolean;
+    } | null;
   }>;
 }
 
@@ -41,7 +55,34 @@ export default function CompetitionBoardPage() {
   const [comp, setComp] = useState<LiveCompetition | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [displaySeconds, setDisplaySeconds] = useState(20);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(DEFAULT_SETTINGS.sound.volume);
+  const [customSounds, setCustomSounds] = useState<
+    Record<string, CustomSoundMeta>
+  >({});
+
+  const lastBeepKeyRef = useRef<string>("");
+  const lastRevealedQRef = useRef<number>(-1);
   const finishedCelebratedRef = useRef(false);
+
+  useEffect(() => {
+    fetch("/api/settings", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.settings) {
+          const norm = normalizeSettings(d.settings);
+          setVolume(norm.sound.volume);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/sounds", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.sounds) setCustomSounds(d.sounds);
+      })
+      .catch(() => {});
+  }, []);
 
   const poll = useCallback(async () => {
     if (!code) return;
@@ -73,14 +114,35 @@ export default function CompetitionBoardPage() {
     return () => window.clearInterval(id);
   }, [comp?.status, comp?.questionIndex]);
 
+  // Musical sound on every countdown tick
   useEffect(() => {
-    if (comp?.status === "finished" && !finishedCelebratedRef.current) {
-      finishedCelebratedRef.current = true;
-      playCustomOrSynthEffect("complete", {}, 0.9, false);
+    if (!comp || comp.status !== "question" || displaySeconds <= 0) return;
+    const key = `${comp.questionIndex}:${displaySeconds}`;
+    if (lastBeepKeyRef.current === key) return;
+    lastBeepKeyRef.current = key;
+    playCountdownMusicNote(displaySeconds, volume, muted);
+  }, [comp, displaySeconds, volume, muted]);
+
+  // Result reveal sound when each question's student results appear
+  useEffect(() => {
+    if (!comp) return;
+    if (
+      comp.status === "reveal" &&
+      lastRevealedQRef.current !== comp.questionIndex
+    ) {
+      lastRevealedQRef.current = comp.questionIndex;
+      const anyCorrect = comp.players.some((p) => p.currentAnswer?.correct);
+      playQuestionResultSound(anyCorrect, customSounds, volume, muted);
     }
-  }, [comp?.status]);
+
+    if (comp.status === "finished" && !finishedCelebratedRef.current) {
+      finishedCelebratedRef.current = true;
+      playCustomOrSynthEffect("complete", customSounds, volume, muted);
+    }
+  }, [comp, customSounds, volume, muted]);
 
   async function sendAction(action: "start" | "reveal" | "next" | "finish") {
+    unlockAudioContext();
     setBusyAction(true);
     try {
       await teacherFetch(`/api/competitions/${code}`, {
@@ -104,6 +166,9 @@ export default function CompetitionBoardPage() {
   const answeredCount = comp
     ? comp.players.filter((p) => p.answeredCurrent).length
     : 0;
+  const correctInCurrent = comp
+    ? comp.players.filter((p) => p.currentAnswer?.correct).length
+    : 0;
   const totalPlayers = comp ? comp.players.length : 0;
   const allAnswered = totalPlayers > 0 && answeredCount === totalPlayers;
   const durationSec = comp?.durationSec || 20;
@@ -113,7 +178,10 @@ export default function CompetitionBoardPage() {
   );
 
   return (
-    <div className="min-h-screen pb-12">
+    <div
+      className="min-h-screen pb-12"
+      onClick={() => unlockAudioContext()}
+    >
       <header className="pattern-bg text-white shadow">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div>
@@ -121,11 +189,25 @@ export default function CompetitionBoardPage() {
               📱 مسابقة الأجهزة الحية — {LESSON_SHORT_TITLE}
             </h1>
             <p className="text-xs font-bold text-emerald-100">
-              انتقال تلقائي عند إجابة الجميع أو انتهاء المؤقت • النقاط تزيد مع
-              سرعة الإجابة
+              عدّاد موسيقي تفاعلي • انتقال تلقائي عند إجابة الجميع أو انتهاء
+              الوقت
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudioContext();
+                setMuted((m) => !m);
+              }}
+              className={`rounded-xl px-3.5 py-2 text-sm font-black transition cursor-pointer ${
+                muted
+                  ? "bg-rose-500/85 text-white"
+                  : "bg-emerald-400 text-mosque-deep"
+              }`}
+            >
+              {muted ? "🔇 الصوت مكتوم" : "🎵 الصوت مفعّل"}
+            </button>
             <span className="rounded-2xl bg-amber-400 px-4 py-1.5 text-lg font-black text-mosque-deep">
               الكود: {code}
             </span>
@@ -157,7 +239,7 @@ export default function CompetitionBoardPage() {
               {comp.code}
             </div>
 
-            <div className="mx-auto flex max-w-xl flex-wrap justify-center gap-2 text-xs font-black text-mosque-deep">
+            <div className="mx-auto flex max-w-2xl flex-wrap justify-center gap-2 text-xs font-black text-mosque-deep">
               <span className="rounded-full bg-mosque-mint px-3.5 py-1.5">
                 ⏱️ مدة السؤال: {comp.durationSec} ثانية
               </span>
@@ -165,7 +247,7 @@ export default function CompetitionBoardPage() {
                 ⚡ حتى ١٠٠٠ نقطة للإجابة الأسرع
               </span>
               <span className="rounded-full bg-emerald-100 px-3.5 py-1.5 text-emerald-900">
-                🔀 خلط الإجابات تلقائياً
+                🎵 مؤثرات موسيقية للعداد والنتائج
               </span>
             </div>
 
@@ -245,13 +327,14 @@ export default function CompetitionBoardPage() {
                         : "bg-amber-100 text-amber-900"
                     }`}
                   >
-                    ⏱️ {displaySeconds} ثانية
+                    🎵⏱️ {displaySeconds} ثانية
                   </span>
                 ) : (
                   <span className="rounded-full bg-mosque-teal px-4 py-1 text-sm font-black text-white">
                     {allAnswered
-                      ? "⚡ أجاب الجميع! الانتقال للسؤال التالي..."
-                      : "⏰ انتهى الوقت! الانتقال للسؤال التالي..."}
+                      ? "⚡ أجاب الجميع!"
+                      : "⏰ انتهى الوقت!"}{" "}
+                    ({correctInCurrent}/{totalPlayers} إجابة صحيحة)
                   </span>
                 )}
               </div>
@@ -297,6 +380,33 @@ export default function CompetitionBoardPage() {
                 );
               })}
             </div>
+
+            {/* Per-Question Student Results Strip on Reveal */}
+            {comp.status === "reveal" && comp.players.length > 0 && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-2">
+                <p className="text-sm font-black text-mosque-deep">
+                  📊 نتيجة الطلاب في هذا السؤال (الانتقال تلقائياً للسؤال التالي...):
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {comp.players.map((p) => {
+                    const ans = p.currentAnswer;
+                    return (
+                      <span
+                        key={p.id}
+                        className={`rounded-full px-3 py-1 text-xs font-black ${
+                          ans?.correct
+                            ? "bg-emerald-600 text-white"
+                            : "bg-rose-100 text-rose-800"
+                        }`}
+                      >
+                        {ans?.correct ? "✓" : "✗"} {p.name}{" "}
+                        {ans?.correct ? `+${ans.points}` : ans?.timedOut ? "(انتهى الوقت)" : "(0)"}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-emerald-100 pt-4">
               <div className="flex flex-wrap gap-2">

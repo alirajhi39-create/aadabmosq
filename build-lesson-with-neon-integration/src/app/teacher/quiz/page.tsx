@@ -6,9 +6,14 @@ import {
   shuffleArray,
 } from "@/lib/lesson-data";
 import { DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
-import { playCustomOrSynthEffect } from "@/lib/sound-client";
+import {
+  playCountdownMusicNote,
+  playCustomOrSynthEffect,
+  playQuestionResultSound,
+  unlockAudioContext,
+} from "@/lib/sound-client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function TwoTeamQuizPage() {
   const [teamAName, setTeamAName] = useState("فريق السكينة 🕌");
@@ -28,6 +33,8 @@ export default function TwoTeamQuizPage() {
   const [finished, setFinished] = useState(false);
   const [roundNonce, setRoundNonce] = useState(1);
   const [lastEarned, setLastEarned] = useState<number | null>(null);
+  const [muted, setMuted] = useState(false);
+  const lastBeepKeyRef = useRef<string>("");
 
   const currentQ = COMPETITION_QUESTIONS[qIdx] ?? COMPETITION_QUESTIONS[0];
 
@@ -62,38 +69,48 @@ export default function TwoTeamQuizPage() {
     setLastEarned(null);
   }, [currentQ, roundNonce]);
 
+  // Countdown tick + musical sound
   useEffect(() => {
     if (!started || finished || selected !== null) return;
     if (secondsLeft <= 0) {
-      playCustomOrSynthEffect("wrong", {}, 0.8, false);
+      playQuestionResultSound(false, {}, 0.8, muted);
       setSelected(-1);
       setLastEarned(0);
       return;
     }
+
+    const key = `${roundNonce}:${qIdx}:${secondsLeft}`;
+    if (lastBeepKeyRef.current !== key) {
+      lastBeepKeyRef.current = key;
+      playCountdownMusicNote(secondsLeft, 0.75, muted);
+    }
+
     const id = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
     return () => window.clearTimeout(id);
-  }, [started, finished, selected, secondsLeft]);
+  }, [started, finished, selected, secondsLeft, qIdx, roundNonce, muted]);
 
   function handleAnswer(idx: number, isCorrect: boolean) {
+    unlockAudioContext();
     if (selected !== null) return;
     setSelected(idx);
     if (isCorrect) {
       const ratio = Math.max(0, Math.min(1, secondsLeft / durationSec));
       const pts = Math.round(50 + 50 * ratio);
       setLastEarned(pts);
-      playCustomOrSynthEffect("correct", {}, 0.85, false);
+      playQuestionResultSound(true, {}, 0.85, muted);
       if (turn === "A") setScoreA((s) => s + pts);
       else setScoreB((s) => s + pts);
     } else {
       setLastEarned(0);
-      playCustomOrSynthEffect("wrong", {}, 0.85, false);
+      playQuestionResultSound(false, {}, 0.85, muted);
     }
   }
 
   function handleNext() {
+    unlockAudioContext();
     if (qIdx + 1 >= COMPETITION_QUESTIONS.length) {
       setFinished(true);
-      playCustomOrSynthEffect("complete", {}, 0.9, false);
+      playCustomOrSynthEffect("complete", {}, 0.9, muted);
       return;
     }
     setQIdx((i) => i + 1);
@@ -103,7 +120,7 @@ export default function TwoTeamQuizPage() {
   }
 
   return (
-    <div className="min-h-screen pb-12">
+    <div className="min-h-screen pb-12" onClick={() => unlockAudioContext()}>
       <header className="pattern-bg text-white shadow">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div>
@@ -111,15 +128,31 @@ export default function TwoTeamQuizPage() {
               🏆 مسابقة المجموعتين — {LESSON_SHORT_TITLE}
             </h1>
             <p className="text-xs font-bold text-emerald-100">
-              تنافس صفي مباشر على السبورة الذكية • خلط تلقائي ونقاط حسب السرعة
+              تنافس صفي مباشر على السبورة الذكية • خلط تلقائي ومؤثرات موسيقية
             </p>
           </div>
-          <Link
-            href="/teacher"
-            className="rounded-xl bg-white px-4 py-2 text-sm font-black text-mosque-deep"
-          >
-            ↩ لوحة المعلم
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudioContext();
+                setMuted((m) => !m);
+              }}
+              className={`rounded-xl px-3.5 py-2 text-sm font-black transition cursor-pointer ${
+                muted
+                  ? "bg-rose-500/85 text-white"
+                  : "bg-emerald-400 text-mosque-deep"
+              }`}
+            >
+              {muted ? "🔇 صامت" : "🎵 الصوت مفعّل"}
+            </button>
+            <Link
+              href="/teacher"
+              className="rounded-xl bg-white px-4 py-2 text-sm font-black text-mosque-deep"
+            >
+              ↩ لوحة المعلم
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -191,6 +224,7 @@ export default function TwoTeamQuizPage() {
             <button
               type="button"
               onClick={() => {
+                unlockAudioContext();
                 setStarted(true);
                 setRoundNonce((r) => r + 1);
                 setSecondsLeft(durationSec);
@@ -216,7 +250,7 @@ export default function TwoTeamQuizPage() {
                     : "bg-amber-100 text-amber-900"
                 }`}
               >
-                ⏱️ {secondsLeft} ثانية
+                🎵⏱️ {secondsLeft} ثانية
               </span>
             </div>
 
@@ -289,6 +323,7 @@ export default function TwoTeamQuizPage() {
               <button
                 type="button"
                 onClick={() => {
+                  unlockAudioContext();
                   setScoreA(0);
                   setScoreB(0);
                   setQIdx(0);

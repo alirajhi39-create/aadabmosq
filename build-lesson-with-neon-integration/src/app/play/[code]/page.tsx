@@ -2,7 +2,12 @@
 
 import { TopThreePodium } from "@/components/TopThreePodium";
 import { shuffleArray } from "@/lib/lesson-data";
-import { playCustomOrSynthEffect } from "@/lib/sound-client";
+import {
+  playCountdownMusicNote,
+  playCustomOrSynthEffect,
+  playQuestionResultSound,
+  unlockAudioContext,
+} from "@/lib/sound-client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -65,6 +70,8 @@ export default function PlayCompetitionRoomPage() {
     >
   >({});
   const [displaySeconds, setDisplaySeconds] = useState(20);
+  const [muted, setMuted] = useState(false);
+  const lastBeepKeyRef = useRef<string>("");
   const lastFeedbackQRef = useRef<number>(-1);
   const finishedCelebratedRef = useRef(false);
 
@@ -102,6 +109,23 @@ export default function PlayCompetitionRoomPage() {
     return () => window.clearInterval(id);
   }, [comp?.status, comp?.questionIndex]);
 
+  // Musical countdown tick on student device (until student submits answer)
+  useEffect(() => {
+    if (
+      !comp ||
+      !player ||
+      comp.status !== "question" ||
+      displaySeconds <= 0 ||
+      localAnswered[comp.questionIndex] !== undefined
+    ) {
+      return;
+    }
+    const key = `${comp.questionIndex}:${displaySeconds}`;
+    if (lastBeepKeyRef.current === key) return;
+    lastBeepKeyRef.current = key;
+    playCountdownMusicNote(displaySeconds, 0.55, muted);
+  }, [comp, player, displaySeconds, localAnswered, muted]);
+
   // Shuffle options locally whenever the question changes
   useEffect(() => {
     if (!comp?.question?.options) return;
@@ -120,24 +144,21 @@ export default function PlayCompetitionRoomPage() {
     ) {
       lastFeedbackQRef.current = comp.questionIndex;
       const ans = me?.currentAnswer;
-      if (ans?.correct) {
-        playCustomOrSynthEffect("correct", {}, 0.8, false);
-      } else {
-        playCustomOrSynthEffect("wrong", {}, 0.8, false);
-      }
+      playQuestionResultSound(Boolean(ans?.correct), {}, 0.75, muted);
     }
 
     if (comp.status === "finished" && !finishedCelebratedRef.current) {
       finishedCelebratedRef.current = true;
       const myRank = comp.players.findIndex((p) => p.id === player.id);
       if (myRank >= 0 && myRank < 3) {
-        playCustomOrSynthEffect("complete", {}, 0.85, false);
+        playCustomOrSynthEffect("complete", {}, 0.85, muted);
       }
     }
-  }, [comp, player]);
+  }, [comp, player, muted]);
 
   async function handleJoin(e: React.FormEvent) {
     e.preventDefault();
+    unlockAudioContext();
     const cleaned = nameInput.trim();
     if (cleaned.length < 2) return;
     setJoining(true);
@@ -157,6 +178,7 @@ export default function PlayCompetitionRoomPage() {
   }
 
   async function submitChoice(optionId: number) {
+    unlockAudioContext();
     if (!player || !comp || comp.status !== "question") return;
     const qIdx = comp.questionIndex;
     if (localAnswered[qIdx] !== undefined) return;
@@ -326,6 +348,16 @@ export default function PlayCompetitionRoomPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudioContext();
+              setMuted((m) => !m);
+            }}
+            className="rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-xs font-black text-mosque-deep cursor-pointer"
+          >
+            {muted ? "🔇" : "🎵"}
+          </button>
           <span className="rounded-full bg-mosque-mint px-3 py-1 text-xs font-black text-mosque-deep">
             السؤال {comp.questionIndex + 1} / {comp.totalQuestions}
           </span>

@@ -725,6 +725,16 @@ function TeacherDashboardInner() {
             >
               {creatingComp ? "⏳ جارٍ التجهيز..." : "📱 مسابقة بالأجهزة"}
             </button>
+            <Link
+              href={
+                classroomFilter
+                  ? `/teacher/reports?classroom=${encodeURIComponent(classroomFilter)}`
+                  : "/teacher/reports"
+              }
+              className="rounded-xl bg-amber-300 px-3.5 py-2 text-sm font-black text-mosque-deep hover:bg-amber-200"
+            >
+              🖨️ تقارير PDF الجماعية
+            </Link>
             <button
               type="button"
               disabled={exportingCsv}
