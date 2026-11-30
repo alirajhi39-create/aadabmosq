@@ -1,5 +1,12 @@
+import { STATIONS } from "./lesson-data";
+
 export interface SoundSlotDef {
   key: string;
+  stationKey?: string;
+  slideNumber?: number;
+  page?: string;
+  icon?: string;
+  defaultText?: string;
   group: "effects" | "narration";
   label: string;
   hint: string;
@@ -13,7 +20,11 @@ export interface CustomSoundMeta {
   updatedAt: string;
 }
 
-export const SOUND_SLOTS: SoundSlotDef[] = [
+export function getSlideSoundSlotKey(stationKey: string): string {
+  return `tts-${stationKey}`;
+}
+
+export const EFFECT_SLOTS: SoundSlotDef[] = [
   {
     key: "fx-correct",
     group: "effects",
@@ -32,42 +43,23 @@ export const SOUND_SLOTS: SoundSlotDef[] = [
     label: "صوت إتمام الدرس والشهادة",
     hint: "يُشغَّل عند إنهاء جميع الشرائح بنجاح",
   },
-  {
-    key: "tts-mosque-virtue",
-    group: "narration",
-    label: "حديث فضل المسجد (الشريحة ١)",
-    hint: "«أحب البلاد إلى الله تعالى مساجدها»",
-  },
-  {
-    key: "tts-enter-exit-feet",
-    group: "narration",
-    label: "آداب الدخول والخروج (الشريحة ٢)",
-    hint: "شرح القدم اليمنى واليسرى ودعاءي المسجد",
-  },
-  {
-    key: "tts-order-mosque-duas",
-    group: "narration",
-    label: "قراءة دعاءي الدخول والخروج (الشريحة ٣)",
-    hint: "تسميع دعاء الدخول ودعاء الخروج",
-  },
-  {
-    key: "tts-activity-1-quiet",
-    group: "narration",
-    label: "قصة مهند في المسجد (الشريحة ٤)",
-    hint: "قراءة نشاط (١) ص ٧٣",
-  },
-  {
-    key: "tts-enrichment-home-duas",
-    group: "narration",
-    label: "إثراء: أدعية المنزل (الشريحة ٧)",
-    hint: "دعاء الخروج من المنزل ودعاء الدخول إليه ص ٧٥",
-  },
-  {
-    key: "tts-eval-2-tahiyyah",
-    group: "narration",
-    label: "حديث تحية المسجد (الشريحة ٩)",
-    hint: "«إذا دخل أحدكم المسجد فليركع ركعتين قبل أن يجلس»",
-  },
+];
+
+export const SLIDE_SOUND_SLOTS: SoundSlotDef[] = STATIONS.map((st, idx) => ({
+  key: getSlideSoundSlotKey(st.key),
+  stationKey: st.key,
+  slideNumber: idx + 1,
+  page: st.page,
+  icon: st.icon,
+  defaultText: st.tts,
+  group: "narration" as const,
+  label: `الشريحة ${idx + 1}: ${st.title}`,
+  hint: `${st.page} • ${st.subtitle}`,
+}));
+
+export const SOUND_SLOTS: SoundSlotDef[] = [
+  ...SLIDE_SOUND_SLOTS,
+  ...EFFECT_SLOTS,
 ];
 
 let audioCtx: AudioContext | null = null;
@@ -171,10 +163,19 @@ export function speakNarration(
   stationKey: string,
   text: string,
   customMap: Record<string, CustomSoundMeta>,
-  options: { volume: number; rate: number; muted: boolean; ttsEnabled: boolean }
+  options: {
+    volume: number;
+    rate: number;
+    muted: boolean;
+    ttsEnabled: boolean;
+    onEnded?: () => void;
+  }
 ): void {
-  if (options.muted || typeof window === "undefined") return;
-  const slotKey = `tts-${stationKey}`;
+  if (options.muted || typeof window === "undefined") {
+    options.onEnded?.();
+    return;
+  }
+  const slotKey = getSlideSoundSlotKey(stationKey);
 
   if (customMap[slotKey]) {
     try {
@@ -184,15 +185,19 @@ export function speakNarration(
         `/api/sounds/${encodeURIComponent(slotKey)}?t=${encodeURIComponent(customMap[slotKey].updatedAt)}`
       );
       audio.volume = Math.min(1, Math.max(0, options.volume));
+      audio.onended = () => options.onEnded?.();
       activeAudioEl = audio;
-      audio.play().catch(() => {});
+      audio.play().catch(() => options.onEnded?.());
       return;
     } catch {
       // fallback to speechSynthesis
     }
   }
 
-  if (!options.ttsEnabled || !("speechSynthesis" in window)) return;
+  if (!options.ttsEnabled || !("speechSynthesis" in window)) {
+    options.onEnded?.();
+    return;
+  }
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
@@ -202,9 +207,37 @@ export function speakNarration(
     const voices = window.speechSynthesis.getVoices();
     const arVoice = voices.find((v) => v.lang.toLowerCase().startsWith("ar"));
     if (arVoice) utter.voice = arVoice;
+    utter.onend = () => options.onEnded?.();
+    utter.onerror = () => options.onEnded?.();
     window.speechSynthesis.speak(utter);
   } catch {
-    // ignore unsupported browser TTS
+    options.onEnded?.();
+  }
+}
+
+export function previewTtsText(
+  text: string,
+  options: { volume: number; rate: number; onEnded?: () => void }
+): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    options.onEnded?.();
+    return;
+  }
+  try {
+    activeAudioEl?.pause();
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "ar-SA";
+    utter.rate = options.rate;
+    utter.volume = options.volume;
+    const voices = window.speechSynthesis.getVoices();
+    const arVoice = voices.find((v) => v.lang.toLowerCase().startsWith("ar"));
+    if (arVoice) utter.voice = arVoice;
+    utter.onend = () => options.onEnded?.();
+    utter.onerror = () => options.onEnded?.();
+    window.speechSynthesis.speak(utter);
+  } catch {
+    options.onEnded?.();
   }
 }
 

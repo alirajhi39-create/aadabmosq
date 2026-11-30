@@ -12,8 +12,10 @@ export interface AppSettings {
   sound: {
     effects: boolean;
     tts: boolean;
+    autoPlay: boolean;
     volume: number;
     rate: number;
+    customTexts: Record<string, string>;
   };
   competition: {
     seconds: number;
@@ -28,8 +30,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sound: {
     effects: true,
     tts: true,
+    autoPlay: false,
     volume: 0.8,
     rate: 0.92,
+    customTexts: {},
   },
   competition: {
     seconds: 20,
@@ -63,6 +67,20 @@ export function normalizeSettings(raw: unknown): AppSettings {
     rawSlideKeys.includes(k)
   );
 
+  const rawCustomTexts =
+    soundObj.customTexts && typeof soundObj.customTexts === "object"
+      ? (soundObj.customTexts as Record<string, unknown>)
+      : {};
+  const customTexts: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawCustomTexts)) {
+    if (validKeys.has(k) && typeof v === "string") {
+      const cleaned = v.trim().slice(0, 1200);
+      if (cleaned.length > 0) {
+        customTexts[k] = cleaned;
+      }
+    }
+  }
+
   return {
     schoolName:
       typeof obj.schoolName === "string" && obj.schoolName.trim().length > 0
@@ -86,6 +104,10 @@ export function normalizeSettings(raw: unknown): AppSettings {
         typeof soundObj.tts === "boolean"
           ? soundObj.tts
           : DEFAULT_SETTINGS.sound.tts,
+      autoPlay:
+        typeof soundObj.autoPlay === "boolean"
+          ? soundObj.autoPlay
+          : DEFAULT_SETTINGS.sound.autoPlay,
       volume:
         typeof soundObj.volume === "number" && Number.isFinite(soundObj.volume)
           ? clamp(soundObj.volume, 0, 1)
@@ -94,6 +116,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
         typeof soundObj.rate === "number" && Number.isFinite(soundObj.rate)
           ? clamp(soundObj.rate, 0.6, 1.3)
           : DEFAULT_SETTINGS.sound.rate,
+      customTexts,
     },
     competition: {
       seconds:
