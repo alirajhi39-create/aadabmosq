@@ -5,9 +5,10 @@ import {
   LESSON_SHORT_TITLE,
   shuffleArray,
 } from "@/lib/lesson-data";
+import { DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
 import { playCustomOrSynthEffect } from "@/lib/sound-client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function TwoTeamQuizPage() {
   const [teamAName, setTeamAName] = useState("فريق السكينة 🕌");
@@ -18,24 +19,55 @@ export default function TwoTeamQuizPage() {
   const [qIdx, setQIdx] = useState(0);
   const [turn, setTurn] = useState<"A" | "B">("A");
   const [selected, setSelected] = useState<number | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(20);
+  const [durationSec, setDurationSec] = useState(
+    DEFAULT_SETTINGS.competition.seconds
+  );
+  const [secondsLeft, setSecondsLeft] = useState(
+    DEFAULT_SETTINGS.competition.seconds
+  );
   const [finished, setFinished] = useState(false);
+  const [roundNonce, setRoundNonce] = useState(1);
+  const [lastEarned, setLastEarned] = useState<number | null>(null);
 
   const currentQ = COMPETITION_QUESTIONS[qIdx] ?? COMPETITION_QUESTIONS[0];
 
-  const shuffledOptions = useMemo(() => {
+  const [shuffledOptions, setShuffledOptions] = useState<
+    Array<{ text: string; isCorrect: boolean }>
+  >(() =>
+    currentQ.options.map((text, idx) => ({
+      text,
+      isCorrect: idx === currentQ.answer,
+    }))
+  );
+
+  useEffect(() => {
+    fetch("/api/settings", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.settings) {
+          const norm = normalizeSettings(d.settings);
+          setDurationSec(norm.competition.seconds);
+          setSecondsLeft(norm.competition.seconds);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     const indexed = currentQ.options.map((text, idx) => ({
       text,
       isCorrect: idx === currentQ.answer,
     }));
-    return shuffleArray(indexed);
-  }, [currentQ]);
+    setShuffledOptions(shuffleArray(indexed));
+    setLastEarned(null);
+  }, [currentQ, roundNonce]);
 
   useEffect(() => {
     if (!started || finished || selected !== null) return;
     if (secondsLeft <= 0) {
       playCustomOrSynthEffect("wrong", {}, 0.8, false);
       setSelected(-1);
+      setLastEarned(0);
       return;
     }
     const id = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
@@ -46,10 +78,14 @@ export default function TwoTeamQuizPage() {
     if (selected !== null) return;
     setSelected(idx);
     if (isCorrect) {
+      const ratio = Math.max(0, Math.min(1, secondsLeft / durationSec));
+      const pts = Math.round(50 + 50 * ratio);
+      setLastEarned(pts);
       playCustomOrSynthEffect("correct", {}, 0.85, false);
-      if (turn === "A") setScoreA((s) => s + 10);
-      else setScoreB((s) => s + 10);
+      if (turn === "A") setScoreA((s) => s + pts);
+      else setScoreB((s) => s + pts);
     } else {
+      setLastEarned(0);
       playCustomOrSynthEffect("wrong", {}, 0.85, false);
     }
   }
@@ -63,7 +99,7 @@ export default function TwoTeamQuizPage() {
     setQIdx((i) => i + 1);
     setTurn((t) => (t === "A" ? "B" : "A"));
     setSelected(null);
-    setSecondsLeft(20);
+    setSecondsLeft(durationSec);
   }
 
   return (
@@ -75,7 +111,7 @@ export default function TwoTeamQuizPage() {
               🏆 مسابقة المجموعتين — {LESSON_SHORT_TITLE}
             </h1>
             <p className="text-xs font-bold text-emerald-100">
-              تنافس صفي مباشر على السبورة الذكية بدون أجهزة
+              تنافس صفي مباشر على السبورة الذكية • خلط تلقائي ونقاط حسب السرعة
             </p>
           </div>
           <Link
@@ -156,7 +192,8 @@ export default function TwoTeamQuizPage() {
               type="button"
               onClick={() => {
                 setStarted(true);
-                setSecondsLeft(20);
+                setRoundNonce((r) => r + 1);
+                setSecondsLeft(durationSec);
               }}
               className="btn-primary px-8 py-3.5 text-lg"
             >
@@ -213,7 +250,14 @@ export default function TwoTeamQuizPage() {
             </div>
 
             {selected !== null && (
-              <div className="flex justify-end pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <span className="text-sm font-black text-mosque-deep">
+                  {selected === -1
+                    ? "⏰ انتهى الوقت! (0 نقطة)"
+                    : lastEarned && lastEarned > 0
+                      ? `🎉 إجابة صحيحة! +${lastEarned} نقطة حسب السرعة`
+                      : "❌ إجابة غير صحيحة (0 نقطة)"}
+                </span>
                 <button
                   type="button"
                   onClick={handleNext}
@@ -251,7 +295,8 @@ export default function TwoTeamQuizPage() {
                   setTurn("A");
                   setSelected(null);
                   setFinished(false);
-                  setSecondsLeft(20);
+                  setRoundNonce((r) => r + 1);
+                  setSecondsLeft(durationSec);
                 }}
                 className="btn-primary px-6 py-3"
               >

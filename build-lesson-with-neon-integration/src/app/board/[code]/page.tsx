@@ -1,10 +1,12 @@
 "use client";
 
+import { TopThreePodium } from "@/components/TopThreePodium";
 import { LESSON_SHORT_TITLE } from "@/lib/lesson-data";
+import { playCustomOrSynthEffect } from "@/lib/sound-client";
 import { teacherFetch } from "@/lib/teacher-token";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface LiveCompetition {
   id: number;
@@ -13,10 +15,13 @@ interface LiveCompetition {
   status: "lobby" | "question" | "reveal" | "finished";
   questionIndex: number;
   totalQuestions: number;
+  durationSec: number;
+  secondsLeft: number;
+  revealSecondsLeft: number;
   question: {
     id: number;
     prompt: string;
-    options: string[];
+    options: Array<{ id: number; text: string }>;
     page: string;
     answer?: number;
   };
@@ -24,6 +29,8 @@ interface LiveCompetition {
     id: number;
     name: string;
     score: number;
+    correctCount: number;
+    avgResponseMs: number | null;
     answeredCurrent: boolean;
   }>;
 }
@@ -33,6 +40,8 @@ export default function CompetitionBoardPage() {
   const code = params?.code ?? "";
   const [comp, setComp] = useState<LiveCompetition | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [displaySeconds, setDisplaySeconds] = useState(20);
+  const finishedCelebratedRef = useRef(false);
 
   const poll = useCallback(async () => {
     if (!code) return;
@@ -43,15 +52,33 @@ export default function CompetitionBoardPage() {
       const json = await res.json();
       if (json?.ok && json?.competition) {
         setComp(json.competition);
+        setDisplaySeconds(json.competition.secondsLeft ?? 0);
       }
     } catch {}
   }, [code]);
 
   useEffect(() => {
     void poll();
-    const id = window.setInterval(() => void poll(), 2000);
+    const intervalMs = comp?.status === "lobby" ? 1500 : 1000;
+    const id = window.setInterval(() => void poll(), intervalMs);
     return () => window.clearInterval(id);
-  }, [poll]);
+  }, [poll, comp?.status]);
+
+  // Smooth local countdown synced with server
+  useEffect(() => {
+    if (comp?.status !== "question") return;
+    const id = window.setInterval(() => {
+      setDisplaySeconds((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [comp?.status, comp?.questionIndex]);
+
+  useEffect(() => {
+    if (comp?.status === "finished" && !finishedCelebratedRef.current) {
+      finishedCelebratedRef.current = true;
+      playCustomOrSynthEffect("complete", {}, 0.9, false);
+    }
+  }, [comp?.status]);
 
   async function sendAction(action: "start" | "reveal" | "next" | "finish") {
     setBusyAction(true);
@@ -74,6 +101,17 @@ export default function CompetitionBoardPage() {
       ? `${window.location.origin}/play/${code}`
       : `/play/${code}`;
 
+  const answeredCount = comp
+    ? comp.players.filter((p) => p.answeredCurrent).length
+    : 0;
+  const totalPlayers = comp ? comp.players.length : 0;
+  const allAnswered = totalPlayers > 0 && answeredCount === totalPlayers;
+  const durationSec = comp?.durationSec || 20;
+  const timerPercent = Math.max(
+    0,
+    Math.min(100, Math.round((displaySeconds / durationSec) * 100))
+  );
+
   return (
     <div className="min-h-screen pb-12">
       <header className="pattern-bg text-white shadow">
@@ -83,7 +121,8 @@ export default function CompetitionBoardPage() {
               📱 مسابقة الأجهزة الحية — {LESSON_SHORT_TITLE}
             </h1>
             <p className="text-xs font-bold text-emerald-100">
-              يدخل الطلاب من أجهزتهم عبر الرابط أو الكود الرباعي
+              انتقال تلقائي عند إجابة الجميع أو انتهاء المؤقت • النقاط تزيد مع
+              سرعة الإجابة
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -118,6 +157,18 @@ export default function CompetitionBoardPage() {
               {comp.code}
             </div>
 
+            <div className="mx-auto flex max-w-xl flex-wrap justify-center gap-2 text-xs font-black text-mosque-deep">
+              <span className="rounded-full bg-mosque-mint px-3.5 py-1.5">
+                ⏱️ مدة السؤال: {comp.durationSec} ثانية
+              </span>
+              <span className="rounded-full bg-amber-100 px-3.5 py-1.5 text-amber-900">
+                ⚡ حتى ١٠٠٠ نقطة للإجابة الأسرع
+              </span>
+              <span className="rounded-full bg-emerald-100 px-3.5 py-1.5 text-emerald-900">
+                🔀 خلط الإجابات تلقائياً
+              </span>
+            </div>
+
             <p className="text-xl font-black text-mosque-teal">
               👥 المتسابقون المنضمون ({comp.players.length}):
             </p>
@@ -145,49 +196,81 @@ export default function CompetitionBoardPage() {
                 onClick={() => void sendAction("start")}
                 className="btn-primary px-10 py-4 text-xl"
               >
-                🚀 ابدأ السؤال الأول
+                🚀 ابدأ المسابقة ({comp.totalQuestions} أسئلة)
               </button>
             </div>
           </section>
         ) : comp.status === "finished" ? (
-          <section className="card p-8 text-center space-y-5">
-            <div className="text-6xl">🏆🎉</div>
-            <h2 className="text-3xl font-black text-mosque-deep">
-              الترتيب النهائي لأبطال المسابقة
-            </h2>
-            <ol className="mx-auto max-w-lg space-y-2.5 text-right">
-              {comp.players.map((p, idx) => (
-                <li
-                  key={p.id}
-                  className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-white px-5 py-3 text-lg font-black"
-                >
-                  <span>
-                    {idx === 0
-                      ? "🥇"
-                      : idx === 1
-                        ? "🥈"
-                        : idx === 2
-                          ? "🥉"
-                          : `${idx + 1}.`}{" "}
-                    {p.name}
-                  </span>
-                  <span className="text-mosque-teal">{p.score} نقطة</span>
-                </li>
-              ))}
-            </ol>
+          <section className="card animate-pop p-6 sm:p-10 text-center space-y-6">
+            <div>
+              <div className="text-5xl sm:text-6xl">🏆🎉👑</div>
+              <h2 className="mt-2 text-3xl font-black text-mosque-deep sm:text-4xl">
+                منصة التتويج — الأوائل في المسابقة
+              </h2>
+              <p className="mt-1 text-sm font-bold text-slate-500">
+                حُسبت النقاط بناءً على صحة الإجابة وسرعة الاستجابة
+              </p>
+            </div>
+
+            <TopThreePodium
+              players={comp.players}
+              totalQuestions={comp.totalQuestions}
+            />
+
+            <div className="pt-2">
+              <Link href="/teacher" className="btn-primary px-8 py-3">
+                👨‍🏫 العودة إلى لوحة المعلم
+              </Link>
+            </div>
           </section>
         ) : (
-          <section className="card p-6 sm:p-8 space-y-6">
+          <section className="card p-6 sm:p-8 space-y-5">
+            {/* Top Status Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="rounded-full bg-mosque-mint px-4 py-1 text-sm font-black text-mosque-deep">
                 السؤال {comp.questionIndex + 1} من {comp.totalQuestions} •{" "}
                 {comp.question.page}
               </span>
-              <span className="rounded-full bg-amber-100 px-4 py-1 text-sm font-black text-amber-900">
-                أجاب{" "}
-                {comp.players.filter((p) => p.answeredCurrent).length} من{" "}
-                {comp.players.length} طالب
-              </span>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-emerald-50 px-4 py-1 text-sm font-black text-emerald-900 border border-emerald-200">
+                  أجاب {answeredCount} من {totalPlayers} طالب
+                </span>
+
+                {comp.status === "question" ? (
+                  <span
+                    className={`rounded-full px-4 py-1 text-base font-black ${
+                      displaySeconds <= 5
+                        ? "animate-pulse bg-rose-100 text-rose-700"
+                        : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    ⏱️ {displaySeconds} ثانية
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-mosque-teal px-4 py-1 text-sm font-black text-white">
+                    {allAnswered
+                      ? "⚡ أجاب الجميع! الانتقال للسؤال التالي..."
+                      : "⏰ انتهى الوقت! الانتقال للسؤال التالي..."}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Timer Progress Bar */}
+            <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  comp.status === "reveal"
+                    ? "bg-emerald-500"
+                    : displaySeconds <= 5
+                      ? "bg-rose-500"
+                      : "bg-mosque-teal"
+                }`}
+                style={{
+                  width: comp.status === "reveal" ? "100%" : `${timerPercent}%`,
+                }}
+              />
             </div>
 
             <h2 className="font-amiri text-3xl font-bold text-mosque-deep sm:text-4xl">
@@ -197,54 +280,61 @@ export default function CompetitionBoardPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               {comp.question.options.map((opt, idx) => {
                 const isCorrect =
-                  comp.status === "reveal" && comp.question.answer === idx;
+                  comp.status === "reveal" && comp.question.answer === opt.id;
                 return (
                   <div
-                    key={idx}
-                    className={`rounded-2xl border-2 p-4 text-lg font-black ${
+                    key={opt.id}
+                    className={`rounded-2xl border-2 p-4 text-lg font-black transition ${
                       isCorrect
-                        ? "border-emerald-500 bg-emerald-100 text-emerald-950"
-                        : "border-emerald-100 bg-white text-slate-800"
+                        ? "border-emerald-500 bg-emerald-100 text-emerald-950 shadow-md"
+                        : comp.status === "reveal"
+                          ? "border-slate-200 bg-slate-50 text-slate-400"
+                          : "border-emerald-100 bg-white text-slate-800"
                     }`}
                   >
-                    {idx + 1}. {opt} {isCorrect ? " ✅" : ""}
+                    {idx + 1}. {opt.text} {isCorrect ? " ✅" : ""}
                   </div>
                 );
               })}
             </div>
 
-            <div className="flex flex-wrap justify-between gap-3 border-t border-emerald-100 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-emerald-100 pt-4">
               <div className="flex flex-wrap gap-2">
                 {comp.players.slice(0, 5).map((p, idx) => (
                   <span
                     key={p.id}
-                    className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700"
+                    className={`rounded-full px-3 py-1 text-xs font-black ${
+                      idx === 0
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
                   >
-                    {idx + 1}. {p.name} ({p.score})
+                    {idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`}{" "}
+                    {p.name} ({p.score})
                   </span>
                 ))}
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {comp.status === "question" ? (
                   <button
                     type="button"
                     disabled={busyAction}
                     onClick={() => void sendAction("reveal")}
-                    className="btn-gold px-6 py-2.5"
+                    className="btn-gold px-5 py-2 text-sm"
                   >
-                    ✨ إظهار الإجابة الصحيحة
+                    ⏭️ كشف الإجابة الآن
                   </button>
                 ) : (
                   <button
                     type="button"
                     disabled={busyAction}
                     onClick={() => void sendAction("next")}
-                    className="btn-primary px-6 py-2.5"
+                    className="btn-primary px-5 py-2 text-sm"
                   >
                     {comp.questionIndex + 1 >= comp.totalQuestions
-                      ? "🏆 عرض النتائج النهائية"
-                      : "السؤال التالي ⬅"}
+                      ? "🏆 عرض المنصة الآن"
+                      : "⏭️ التالي فوراً"}
                   </button>
                 )}
               </div>

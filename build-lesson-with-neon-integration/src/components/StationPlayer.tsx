@@ -443,13 +443,23 @@ function LearnCheckView({
   onWrong: (msg?: string) => void;
   onSolved: (explain?: string, forceFirst?: boolean) => void;
 }) {
+  const q = station.checkQuestion;
   const [selected, setSelected] = useState<number | null>(null);
+  const [shuffledOptions, setShuffledOptions] = useState<
+    Array<{ text: string; origIdx: number }>
+  >(() => (q ? q.options.map((text, origIdx) => ({ text, origIdx })) : []));
 
   useEffect(() => {
     setSelected(null);
+    if (q) {
+      setShuffledOptions(
+        shuffleArray(q.options.map((text, origIdx) => ({ text, origIdx })))
+      );
+    } else {
+      setShuffledOptions([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [station.key]);
-
-  const q = station.checkQuestion;
 
   return (
     <div className="space-y-5">
@@ -475,9 +485,9 @@ function LearnCheckView({
             )}
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {q.options.map((opt, idx) => {
-              const isChosen = selected === idx;
-              const isCorrect = idx === q.answer;
+            {shuffledOptions.map((opt) => {
+              const isChosen = selected === opt.origIdx;
+              const isCorrect = opt.origIdx === q.answer;
               let cls =
                 "border-emerald-200 bg-white text-slate-800 hover:border-mosque-teal hover:bg-mosque-mint/40";
               if (done && isCorrect) {
@@ -487,12 +497,12 @@ function LearnCheckView({
               }
               return (
                 <button
-                  key={idx}
+                  key={opt.origIdx}
                   type="button"
                   disabled={done}
                   onClick={() => {
-                    setSelected(idx);
-                    if (idx === q.answer) {
+                    setSelected(opt.origIdx);
+                    if (opt.origIdx === q.answer) {
                       onSolved(q.explain);
                     } else {
                       onWrong();
@@ -500,7 +510,7 @@ function LearnCheckView({
                   }}
                   className={`rounded-2xl border-2 px-4 py-3.5 text-right text-base font-black transition sm:text-lg ${cls}`}
                 >
-                  {opt}
+                  {opt.text}
                 </button>
               );
             })}
@@ -537,9 +547,12 @@ function TextbookFillView({
   onSolved: (explain?: string, forceFirst?: boolean) => void;
 }) {
   const [filled, setFilled] = useState<Record<number, string>>({});
+  const [shuffledBank, setShuffledBank] = useState<string[]>(station.bank);
 
   useEffect(() => {
     setFilled({});
+    setShuffledBank(shuffleArray(station.bank));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [station.key]);
 
   // Find first unfilled card index
@@ -598,7 +611,7 @@ function TextbookFillView({
           <span className="text-sm font-black text-slate-500">
             اضغط على الكلمة لملء الفراغ المضيء:
           </span>
-          {station.bank.map((word) => {
+          {shuffledBank.map((word) => {
             const used = Object.values(filled).includes(word);
             return (
               <button
@@ -704,19 +717,18 @@ function OrderDuasView({
 }) {
   const [taskIdx, setTaskIdx] = useState(0);
   const [chosen, setChosen] = useState<string[]>([]);
-
   const currentTask = station.tasks[taskIdx] ?? station.tasks[0];
-
-  const pool = useMemo(
-    () => shuffleArray(currentTask.chunks),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [station.key, taskIdx]
-  );
+  const [pool, setPool] = useState<string[]>(currentTask.chunks);
 
   useEffect(() => {
     setTaskIdx(0);
     setChosen([]);
   }, [station.key]);
+
+  useEffect(() => {
+    setPool(shuffleArray(currentTask.chunks));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [station.key, taskIdx]);
 
   function handleSelectChunk(chunk: string) {
     if (done) return;
@@ -840,9 +852,20 @@ function StoryMcqView({
   onSolved: (explain?: string, forceFirst?: boolean) => void;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
+  const [shuffledOptions, setShuffledOptions] = useState<
+    Array<{ text: string; origIdx: number }>
+  >(() =>
+    station.question.options.map((text, origIdx) => ({ text, origIdx }))
+  );
 
   useEffect(() => {
     setSelected(null);
+    setShuffledOptions(
+      shuffleArray(
+        station.question.options.map((text, origIdx) => ({ text, origIdx }))
+      )
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [station.key]);
 
   return (
@@ -885,9 +908,9 @@ function StoryMcqView({
       )}
 
       <div className="space-y-3">
-        {station.question.options.map((opt, idx) => {
-          const isChosen = selected === idx;
-          const isCorrect = idx === station.question.answer;
+        {shuffledOptions.map((opt) => {
+          const isChosen = selected === opt.origIdx;
+          const isCorrect = opt.origIdx === station.question.answer;
           let cls =
             "border-mosque-teal/30 bg-[#eaf6f6] text-[#124e66] hover:border-mosque-teal hover:bg-mosque-mint";
           if (done && isCorrect) {
@@ -898,12 +921,12 @@ function StoryMcqView({
 
           return (
             <button
-              key={idx}
+              key={opt.origIdx}
               type="button"
               disabled={done}
               onClick={() => {
-                setSelected(idx);
-                if (idx === station.question.answer) {
+                setSelected(opt.origIdx);
+                if (opt.origIdx === station.question.answer) {
                   onSolved(station.question.explain);
                 } else {
                   onWrong("فَكِّرْ يَا بَطَلُ: المَسْجِدُ بَيْتُ اللَّهِ لِلْعِبَادَةِ وَالهُدُوءِ وَلَيْسَ لِلَّعِبِ!");
@@ -911,7 +934,7 @@ function StoryMcqView({
               }}
               className={`flex w-full items-center justify-between gap-4 rounded-2xl border-2 px-5 py-4 text-right text-base font-black transition sm:text-lg ${cls}`}
             >
-              <span>{opt}</span>
+              <span>{opt.text}</span>
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-current text-sm">
                 {done && isCorrect ? "✓" : isChosen && !isCorrect ? "✗" : ""}
               </span>
@@ -1053,18 +1076,22 @@ function MatchDuaView({
   onWrong: (msg?: string) => void;
   onSolved: (explain?: string, forceFirst?: boolean) => void;
 }) {
+  const [duaCards, setDuaCards] = useState(station.pairs);
+  const [imageCards, setImageCards] = useState(() => [...station.pairs].reverse());
   const [activeDuaId, setActiveDuaId] = useState<string | null>(
     station.pairs[0]?.id ?? null
   );
   const [matched, setMatched] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    setActiveDuaId(station.pairs[0]?.id ?? null);
+    const shuffledDuas = shuffleArray(station.pairs);
+    const shuffledImgs = shuffleArray(station.pairs);
+    setDuaCards(shuffledDuas);
+    setImageCards(shuffledImgs);
+    setActiveDuaId(shuffledDuas[0]?.id ?? null);
     setMatched({});
-  }, [station.key, station.pairs]);
-
-  // Display images in swapped order so matching requires visual attention
-  const imageCards = useMemo(() => [...station.pairs].reverse(), [station.pairs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [station.key]);
 
   function handleClickImage(targetId: string) {
     if (done || matched[targetId]) return;
@@ -1109,7 +1136,7 @@ function MatchDuaView({
 
       {/* Top Row: Dua Cards */}
       <div className="grid gap-4 sm:grid-cols-2">
-        {station.pairs.map((pair) => {
+        {duaCards.map((pair) => {
           const isMatched = Boolean(matched[pair.id] || done);
           const isSelected = activeDuaId === pair.id && !isMatched;
           return (
@@ -1195,10 +1222,21 @@ function HadithEvalView({
 }) {
   const [readChecked, setReadChecked] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  const [shuffledOptions, setShuffledOptions] = useState<
+    Array<{ text: string; origIdx: number }>
+  >(() =>
+    station.question.options.map((text, origIdx) => ({ text, origIdx }))
+  );
 
   useEffect(() => {
     setReadChecked(false);
     setSelected(null);
+    setShuffledOptions(
+      shuffleArray(
+        station.question.options.map((text, origIdx) => ({ text, origIdx }))
+      )
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [station.key]);
 
   return (
@@ -1260,9 +1298,9 @@ function HadithEvalView({
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {station.question.options.map((opt, idx) => {
-            const isChosen = selected === idx;
-            const isCorrect = idx === station.question.answer;
+          {shuffledOptions.map((opt) => {
+            const isChosen = selected === opt.origIdx;
+            const isCorrect = opt.origIdx === station.question.answer;
             let cls =
               "border-emerald-200 bg-white text-slate-800 hover:border-mosque-teal hover:bg-mosque-mint/40";
             if (done && isCorrect) {
@@ -1273,13 +1311,13 @@ function HadithEvalView({
 
             return (
               <button
-                key={idx}
+                key={opt.origIdx}
                 type="button"
                 disabled={done}
                 onClick={() => {
                   setReadChecked(true);
-                  setSelected(idx);
-                  if (idx === station.question.answer) {
+                  setSelected(opt.origIdx);
+                  if (opt.origIdx === station.question.answer) {
                     onSolved(station.question.explain);
                   } else {
                     onWrong();
@@ -1287,7 +1325,7 @@ function HadithEvalView({
                 }}
                 className={`rounded-2xl border-2 px-4 py-3.5 text-right text-base font-black transition sm:text-lg ${cls}`}
               >
-                {opt}
+                {opt.text}
               </button>
             );
           })}

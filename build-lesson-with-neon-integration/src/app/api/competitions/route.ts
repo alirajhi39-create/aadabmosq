@@ -1,6 +1,8 @@
 import { db, ensureSchema } from "@/db";
-import { competitions } from "@/db/schema";
+import { appSettings, competitions } from "@/db/schema";
+import { DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
 import { isTeacherAuthorized } from "@/lib/teacher-auth";
+import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -24,14 +26,25 @@ export async function POST(req: Request) {
     const classroom = (body.classroom ?? "").trim().slice(0, 40);
     const code = generateCode();
 
+    const settingsRows = await db
+      .select()
+      .from(appSettings)
+      .where(eq(appSettings.key, "lesson_settings"))
+      .limit(1);
+    const settings = settingsRows[0]
+      ? normalizeSettings(settingsRows[0].value)
+      : DEFAULT_SETTINGS;
+    const durationSec = settings.competition.seconds || 20;
+
     await db.insert(competitions).values({
       code,
       classroom,
       status: "lobby",
       questionIndex: 0,
+      durationSec,
     });
 
-    return Response.json({ ok: true, code });
+    return Response.json({ ok: true, code, durationSec });
   } catch (error) {
     return Response.json(
       {

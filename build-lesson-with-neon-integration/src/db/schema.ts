@@ -76,13 +76,23 @@ export const customSounds = pgTable("custom_sounds", {
     .notNull(),
 });
 
+export interface CompetitionAnswerRecord {
+  option: number;
+  correct: boolean;
+  points: number;
+  responseMs?: number;
+  timedOut?: boolean;
+}
+
 export const competitions = pgTable("competitions", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   classroom: text("classroom").notNull().default(""),
   status: text("status").notNull().default("lobby"),
   questionIndex: integer("question_index").notNull().default(0),
+  durationSec: integer("duration_sec").notNull().default(20),
   questionStartedAt: timestamp("question_started_at", { withTimezone: true }),
+  revealStartedAt: timestamp("reveal_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -95,7 +105,10 @@ export const competitionPlayers = pgTable("competition_players", {
     .references(() => competitions.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   score: integer("score").notNull().default(0),
-  answers: jsonb("answers").$type<Record<string, { option: number; correct: boolean; points: number }>>().notNull().default({}),
+  answers: jsonb("answers")
+    .$type<Record<string, CompetitionAnswerRecord>>()
+    .notNull()
+    .default({}),
   joinedAt: timestamp("joined_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

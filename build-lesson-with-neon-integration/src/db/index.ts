@@ -170,9 +170,14 @@ export async function ensureSchema(): Promise<void> {
           classroom TEXT NOT NULL DEFAULT '',
           status TEXT NOT NULL DEFAULT 'lobby',
           question_index INTEGER NOT NULL DEFAULT 0,
+          duration_sec INTEGER NOT NULL DEFAULT 20,
           question_started_at TIMESTAMPTZ,
+          reveal_started_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        ALTER TABLE competitions ADD COLUMN IF NOT EXISTS duration_sec INTEGER NOT NULL DEFAULT 20;
+        ALTER TABLE competitions ADD COLUMN IF NOT EXISTS reveal_started_at TIMESTAMPTZ;
 
         CREATE TABLE IF NOT EXISTS competition_players (
           id SERIAL PRIMARY KEY,
